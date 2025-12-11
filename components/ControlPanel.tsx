@@ -1,6 +1,6 @@
 import React from 'react';
-import { Play, Pause, Square, Box, ChevronDown, Disc, X, Palette } from 'lucide-react';
-import { PrinterState, PrinterStatus, FilamentSpool, ModelType, MixType } from '../types';
+import { Play, Pause, Square, Box, ChevronDown, Disc, X, Palette, Printer } from 'lucide-react';
+import { PrinterState, PrinterStatus, FilamentSpool, ModelType, MixType, PrinterModel } from '../types';
 import { AreaChart, Area, ResponsiveContainer } from 'recharts';
 import { MIX_RECIPES } from '../App';
 
@@ -12,6 +12,7 @@ interface ControlPanelProps {
   setTargetTemp: (type: 'bed' | 'nozzle', temp: number) => void;
   jog: (axis: 'x' | 'y' | 'z', dir: 1 | -1) => void;
   setModel: (model: ModelType) => void;
+  setPrinter: (model: PrinterModel) => void;
   toggleSupports: () => void;
   startPrint: () => void;
   pausePrint: () => void;
@@ -30,6 +31,7 @@ const ControlPanel: React.FC<ControlPanelProps> = ({
   setTargetTemp,
   jog,
   setModel,
+  setPrinter,
   toggleSupports,
   startPrint,
   pausePrint,
@@ -81,6 +83,24 @@ const ControlPanel: React.FC<ControlPanelProps> = ({
           />
         </div>
       </div>
+
+       {/* Printer Selection */}
+       <div className="bg-slate-800 p-3 rounded-lg border border-slate-700">
+          <h2 className="text-xs uppercase text-slate-400 font-bold tracking-wider mb-2 flex items-center gap-2">
+            <Printer size={14} /> Impresora Activa
+          </h2>
+          <div className="relative">
+             <select 
+                value={printerState.activePrinter}
+                onChange={(e) => setPrinter(e.target.value as PrinterModel)}
+                disabled={printerState.status !== 'IDLE'}
+                className="w-full bg-slate-900 border border-slate-600 text-xs text-white rounded p-1.5 appearance-none focus:border-cyan-500 outline-none cursor-pointer"
+             >
+                {Object.values(PrinterModel).map(m => <option key={m} value={m}>{m}</option>)}
+             </select>
+             <ChevronDown className="absolute right-2 top-2 text-slate-500 pointer-events-none" size={12} />
+          </div>
+       </div>
 
       {/* AMS System */}
       <div className="bg-slate-800 p-3 rounded-lg border border-slate-700">

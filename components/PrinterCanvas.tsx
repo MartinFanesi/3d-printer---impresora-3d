@@ -2,7 +2,7 @@ import React, { useRef, useState, useEffect, useMemo } from 'react';
 import { Canvas, useFrame, ThreeElements } from '@react-three/fiber';
 import { OrbitControls, Grid, Environment, CubicBezierLine } from '@react-three/drei';
 import * as THREE from 'three';
-import { PrinterState, ModelType, FilamentSpool } from '../types';
+import { PrinterState, ModelType, FilamentSpool, PrinterModel } from '../types';
 import { MIX_RECIPES } from '../App';
 
 // Fix for JSX Intrinsic Elements missing types
@@ -18,52 +18,79 @@ interface PrinterCanvasProps {
 
 // --- Helper Components ---
 
-const Enclosure = () => {
+const Enclosure = ({ model }: { model: PrinterModel }) => {
+  const isOpenFrame = model === PrinterModel.ENDER || model === PrinterModel.ANYCUBIC;
+  const isFlashforge = model === PrinterModel.FLASHFORGE;
+
+  if (isOpenFrame) {
+      return (
+          <group>
+              {/* Vertical Aluminium Profiles */}
+              <mesh position={[-14, 15, -12]}>
+                <boxGeometry args={[1, 32, 1]} />
+                <meshStandardMaterial color="#0f172a" metalness={0.8} />
+              </mesh>
+              <mesh position={[14, 15, -12]}>
+                <boxGeometry args={[1, 32, 1]} />
+                <meshStandardMaterial color="#0f172a" metalness={0.8} />
+              </mesh>
+              {/* Top Bar */}
+              <mesh position={[0, 31, -12]}>
+                <boxGeometry args={[30, 1, 1]} />
+                <meshStandardMaterial color="#0f172a" metalness={0.8} />
+              </mesh>
+              {/* Base */}
+              <mesh position={[0, -1, 0]}>
+                <boxGeometry args={[28, 2, 28]} />
+                <meshStandardMaterial color="#1e293b" />
+              </mesh>
+              {/* Screen sticking out */}
+              <mesh position={[12, -1, 15]} rotation={[-0.5, 0, 0]}>
+                  <boxGeometry args={[6, 4, 1]} />
+                  <meshStandardMaterial color="#334155" />
+              </mesh>
+          </group>
+      )
+  }
+
+  // Enclosed Printers (Bambu / Flashforge)
+  const chassisColor = isFlashforge ? "#cbd5e1" : "#1e293b"; // White/Grey for AD5M, Dark for Bambu
+
   return (
     <group>
-      {/* Frame / Chassis (Dark Grey) */}
+      {/* Frame / Chassis */}
       <mesh position={[0, 15, -15]} receiveShadow>
         <boxGeometry args={[32, 32, 2]} />
-        <meshStandardMaterial color="#1e293b" roughness={0.5} />
+        <meshStandardMaterial color={chassisColor} roughness={0.5} />
       </mesh>
       <mesh position={[-16, 15, 0]}>
         <boxGeometry args={[2, 32, 32]} />
-        <meshStandardMaterial color="#1e293b" roughness={0.5} />
+        <meshStandardMaterial color={chassisColor} roughness={0.5} />
       </mesh>
       <mesh position={[16, 15, 0]}>
         <boxGeometry args={[2, 32, 32]} />
-        <meshStandardMaterial color="#1e293b" roughness={0.5} />
+        <meshStandardMaterial color={chassisColor} roughness={0.5} />
       </mesh>
       <mesh position={[0, 31, 0]}>
         <boxGeometry args={[34, 2, 32]} />
-        <meshStandardMaterial color="#0f172a" roughness={0.5} />
+        <meshStandardMaterial color={isFlashforge ? "#94a3b8" : "#0f172a"} roughness={0.5} />
       </mesh>
       <mesh position={[0, -1, 0]}>
         <boxGeometry args={[34, 2, 32]} />
-        <meshStandardMaterial color="#0f172a" roughness={0.5} />
+        <meshStandardMaterial color={isFlashforge ? "#94a3b8" : "#0f172a"} roughness={0.5} />
       </mesh>
 
       {/* Front Door (Glass) */}
       <mesh position={[0, 15, 16]}>
         <boxGeometry args={[30, 30, 0.5]} />
         <meshPhysicalMaterial 
-            color="#a5f3fc" 
+            color={isFlashforge ? "#ffffff" : "#a5f3fc"}
             transmission={0.9} 
             opacity={0.3} 
             transparent 
             roughness={0} 
             thickness={0.5} 
         />
-      </mesh>
-      
-      {/* Internal Z-Rails (Visual only) */}
-       <mesh position={[-14, 15, -12]}>
-        <cylinderGeometry args={[0.5, 0.5, 30]} />
-        <meshStandardMaterial color="#475569" />
-      </mesh>
-      <mesh position={[14, 15, -12]}>
-        <cylinderGeometry args={[0.5, 0.5, 30]} />
-        <meshStandardMaterial color="#475569" />
       </mesh>
     </group>
   );
@@ -119,7 +146,7 @@ const SpoolMesh = ({ color, remaining, active }: { color: string, remaining: num
     );
 };
 
-const AMSUnit = ({ slots, activeSlotIndex, activeMix }: { slots: (FilamentSpool | null)[], activeSlotIndex: number, activeMix: string | null }) => {
+const AMSUnit = ({ slots, activeSlotIndex, activeMix, showCase }: { slots: (FilamentSpool | null)[], activeSlotIndex: number, activeMix: string | null, showCase: boolean }) => {
     
     const isSlotActive = (index: number, slot: FilamentSpool | null) => {
         if (!slot) return false;
@@ -132,18 +159,22 @@ const AMSUnit = ({ slots, activeSlotIndex, activeMix }: { slots: (FilamentSpool 
 
     return (
         <group position={[0, 34, -5]}>
-            {/* AMS Base Box */}
-            <mesh position={[0, 2, 0]}>
-                <boxGeometry args={[28, 4, 12]} />
-                <meshStandardMaterial color="#334155" roughness={0.3} />
-            </mesh>
-            {/* AMS Lid (Glass) */}
-            <mesh position={[0, 4.1, 0]} rotation={[-Math.PI/12, 0, 0]}>
-                <boxGeometry args={[27, 0.5, 11]} />
-                <meshPhysicalMaterial color="#ffffff" transmission={0.7} opacity={0.4} transparent />
-            </mesh>
+            {/* AMS Base Box - Only show for Bambu */}
+            {showCase && (
+                <>
+                    <mesh position={[0, 2, 0]}>
+                        <boxGeometry args={[28, 4, 12]} />
+                        <meshStandardMaterial color="#334155" roughness={0.3} />
+                    </mesh>
+                    {/* AMS Lid (Glass) */}
+                    <mesh position={[0, 4.1, 0]} rotation={[-Math.PI/12, 0, 0]}>
+                        <boxGeometry args={[27, 0.5, 11]} />
+                        <meshPhysicalMaterial color="#ffffff" transmission={0.7} opacity={0.4} transparent />
+                    </mesh>
+                </>
+            )}
             
-            {/* Spools */}
+            {/* Spools - if not showcase (Open printer), maybe move them? Keeping same pos for simplicity but removing box */}
             {slots.map((spool, i) => {
                 const xPos = -9 + (i * 6); 
                 return (
@@ -252,7 +283,7 @@ const FilamentGuideTube = ({ targetPosition, slotIndex, color }: { targetPositio
             headVisualPos.current.z
         );
 
-        const midY = (start.y + end.y) / 2;
+        // Control Points
         const c1 = new THREE.Vector3(start.x, start.y + 10, start.z + 5); 
         const c2 = new THREE.Vector3(end.x, end.y + 15, end.z); 
 
@@ -331,7 +362,6 @@ const PrinterCanvas: React.FC<PrinterCanvasProps> = ({ printerState }) => {
   if (printerState.activeMix) {
       outputColor = MIX_RECIPES[printerState.activeMix].result;
       const recipe = MIX_RECIPES[printerState.activeMix];
-      // Find all slots contributing to this mix
       printerState.amsSlots.forEach((slot, index) => {
           if (slot && recipe.ingredients.includes(slot.color)) {
               activeSlots.push(index);
@@ -346,12 +376,14 @@ const PrinterCanvas: React.FC<PrinterCanvasProps> = ({ printerState }) => {
   }
 
   const hasFilament = activeSlots.length > 0;
+  const isBambu = printerState.activePrinter === PrinterModel.BAMBU;
 
   return (
     <div className="w-full h-full bg-slate-950 relative overflow-hidden cursor-none">
       {/* HUD */}
       <div className="absolute top-4 left-4 z-10 space-y-1 pointer-events-none">
         <div className="bg-slate-900/80 p-2 rounded text-xs font-mono text-cyan-400 backdrop-blur-sm border border-slate-700">
+            <div className="text-white font-bold mb-1">{printerState.activePrinter}</div>
             <div>POS X: {printerState.position.x.toFixed(1)}</div>
             <div>POS Y: {printerState.position.y.toFixed(1)}</div>
             <div>POS Z: {printerState.position.z.toFixed(1)}</div>
@@ -373,12 +405,14 @@ const PrinterCanvas: React.FC<PrinterCanvasProps> = ({ printerState }) => {
         <Environment preset="night" />
 
         <group position={[0, -10, 0]}>
-            <Enclosure />
+            <Enclosure model={printerState.activePrinter} />
             
+            {/* Logic: Even open printers in this sim have spools, but we only show the 'case' for Bambu */}
             <AMSUnit 
                 slots={printerState.amsSlots} 
                 activeSlotIndex={printerState.activeSlotIndex} 
                 activeMix={printerState.activeMix}
+                showCase={isBambu}
             />
 
             {/* Build Plate */}

@@ -2,11 +2,12 @@ import React, { useState, useEffect, useRef } from 'react';
 import PrinterCanvas from './components/PrinterCanvas';
 import ControlPanel from './components/ControlPanel';
 import Assistant from './components/Assistant';
-import { PrinterState, PrinterStatus, FilamentType, TempDataPoint, FilamentSpool, ModelType, MixType } from './types';
+import { PrinterState, PrinterStatus, FilamentType, TempDataPoint, FilamentSpool, ModelType, MixType, PrinterModel } from './types';
 import { Settings, Info, AlertTriangle } from 'lucide-react';
 
 const INITIAL_STATE: PrinterState = {
   status: PrinterStatus.IDLE,
+  activePrinter: PrinterModel.BAMBU,
   nozzleTemp: 24,
   targetNozzleTemp: 0,
   bedTemp: 24,
@@ -120,7 +121,6 @@ const App: React.FC = () => {
       let activeSpools: { spool: FilamentSpool, index: number }[] = [];
 
       if (prev.activeMix) {
-          // Find spools matching the ingredients
           const recipe = MIX_RECIPES[prev.activeMix];
           recipe.ingredients.forEach(color => {
               const idx = prev.amsSlots.findIndex(s => s?.color === color);
@@ -129,14 +129,25 @@ const App: React.FC = () => {
               }
           });
       } else {
-          // Standard single slot
           const s = prev.amsSlots[prev.activeSlotIndex];
           if (s) activeSpools.push({ spool: s, index: prev.activeSlotIndex });
       }
 
-      // 2. Error Checks (Only during printing/heating)
+      // 2. Error Checks
       if (newState.status === PrinterStatus.PRINTING || newState.status === PrinterStatus.HEATING) {
           
+          // -- ANYCUBIC SPECIAL LOGIC: High failure rate --
+          if (newState.activePrinter === PrinterModel.ANYCUBIC && newState.status === PrinterStatus.PRINTING) {
+               // 1% chance per frame is too high, let's roughly calc based on progress chunks
+               // Fail randomly between 20% and 80%
+               if (newState.progress > 20 && Math.random() < 0.002) {
+                    newState.status = PrinterStatus.ERROR_GENERIC;
+                    newState.errorMessage = "Error Anycubic: Atasco en extrusor (Típico).";
+                    newState.targetNozzleTemp = 0;
+                    newState.targetBedTemp = 0;
+               }
+          }
+
           if (activeSpools.length === 0) {
               newState.status = PrinterStatus.ERROR_NO_FILAMENT;
               newState.errorMessage = prev.activeMix 
@@ -145,14 +156,12 @@ const App: React.FC = () => {
               newState.targetNozzleTemp = 0;
               newState.targetBedTemp = 0;
           }
-          // Check for runout in ANY active spool
           else if (activeSpools.some(s => s.spool.remaining <= 0)) {
               newState.status = PrinterStatus.ERROR_NO_FILAMENT;
               newState.errorMessage = "Error: Uno de los filamentos se ha agotado.";
               newState.targetNozzleTemp = 0;
               newState.targetBedTemp = 0;
           }
-          // Thermal Checks (Check first spool found for simplicity)
           else if (newState.status === PrinterStatus.PRINTING && newState.progress > 5 && activeSpools[0]) {
               const optimal = OPTIMAL_TEMPS[activeSpools[0].spool.type];
               if (newState.nozzleTemp < optimal.minN - 10) {
@@ -184,7 +193,7 @@ const App: React.FC = () => {
         // Consume filament
         if (activeSpools.length > 0) {
             const newSlots = [...newState.amsSlots];
-            const consumptionRate = 0.05 / activeSpools.length; // Split consumption if mixing
+            const consumptionRate = 0.05 / activeSpools.length;
             
             activeSpools.forEach(({ index }) => {
                 if (newSlots[index]) {
@@ -262,6 +271,16 @@ const App: React.FC = () => {
   const setModel = (model: ModelType) => {
       setPrinterState(prev => ({ ...prev, selectedModel: model }));
   };
+  
+  const setPrinter = (model: PrinterModel) => {
+      // Reset state when switching printers
+      setPrinterState(prev => ({ 
+          ...INITIAL_STATE, 
+          amsSlots: prev.amsSlots, // Keep inventory
+          activePrinter: model,
+          // Flashforge/Bambu have closed loop, simpler ones don't? (Just keeping it simple)
+      }));
+  };
 
   const toggleSupports = () => {
       setPrinterState(prev => ({ ...prev, useSupports: !prev.useSupports }));
@@ -290,7 +309,6 @@ const App: React.FC = () => {
           }
       }
       else if (!heldSpoolId && currentSlotContent) {
-          // If in mix mode, selecting a slot cancels mix mode and selects that slot
           if (printerState.activeMix) {
               setPrinterState(prev => ({ ...prev, activeMix: null, activeSlotIndex: slotIndex }));
           } else {
@@ -311,8 +329,6 @@ const App: React.FC = () => {
       setPrinterState(prev => {
           const newSlots = [...prev.amsSlots];
           newSlots[slotIndex] = null;
-          // If we unloaded a slot that was part of a mix, we might want to cancel mix? 
-          // For now, let the error checker handle it during print.
           return { ...prev, amsSlots: newSlots };
       });
   };
@@ -376,7 +392,7 @@ const App: React.FC = () => {
                 <h1 className="text-xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-cyan-400 to-blue-500">
                     Simulador 3D Pro
                 </h1>
-                <p className="text-xs text-slate-400">AMS Multicolor System</p>
+                <p className="text-xs text-slate-400">AMS Multicolor System - {printerState.activePrinter}</p>
             </div>
         </div>
         
@@ -416,6 +432,7 @@ const App: React.FC = () => {
                         setTargetTemp={setTargetTemp}
                         jog={jog}
                         setModel={setModel}
+                        setPrinter={setPrinter}
                         toggleSupports={toggleSupports}
                         startPrint={startPrint}
                         pausePrint={() => setPrinterState(prev => ({...prev, status: prev.status === PrinterStatus.PAUSED ? PrinterStatus.PRINTING : PrinterStatus.PAUSED}))}

@@ -23,6 +23,13 @@ export enum ModelType {
   BENCHY = 'Barco de Prueba'
 }
 
+export enum PrinterModel {
+  ENDER = 'Ender-3 (Abierta)',
+  BAMBU = 'Bambu Lab X1C (AMS)',
+  ANYCUBIC = 'Anycubic Kobra (Falla)',
+  FLASHFORGE = 'Flashforge AD5M (Cerrada)'
+}
+
 export interface FilamentSpool {
   id: string;
   type: FilamentType;
@@ -34,6 +41,7 @@ export type MixType = 'ORANGE' | 'GREEN' | 'PURPLE' | null;
 
 export interface PrinterState {
   status: PrinterStatus;
+  activePrinter: PrinterModel;
   nozzleTemp: number;
   targetNozzleTemp: number;
   bedTemp: number;

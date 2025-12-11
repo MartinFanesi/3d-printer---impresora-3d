@@ -1,0 +1,5 @@
+{
+  "name": "Simulador 3D Pro",
+  "description": "Un simulador interactivo de impresión 3D para aprender el proceso de configuración, sliceado e impresión, asistido por IA.",
+  "requestFramePermissions": []
+}
